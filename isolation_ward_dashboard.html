@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Isolation Ward Register — FMC Yola Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d2e;
+    --surface2: #222639;
+    --border: #2d3154;
+    --text: #e8eaf6;
+    --muted: #8b92b8;
+    --accent1: #6c63ff;
+    --accent2: #f72585;
+    --accent3: #4cc9f0;
+    --accent4: #7bed9f;
+    --accent5: #ffd166;
+    --discharged: #4cc9f0;
+    --died: #f72585;
+    --unknown: #8b92b8;
+    --other: #ffd166;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  /* HEADER */
+  .header {
+    background: linear-gradient(135deg, #1a1d2e 0%, #0d0f1a 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 24px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .header-left h1 {
+    font-size: 1.5rem;
+    font-weight: 800;
+    background: linear-gradient(90deg, var(--accent1), var(--accent3));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.2;
+  }
+  .header-left p {
+    font-size: 0.82rem;
+    color: var(--muted);
+    margin-top: 4px;
+    font-weight: 400;
+  }
+  .header-badge {
+    background: linear-gradient(135deg, var(--accent1), var(--accent2));
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 6px 16px;
+    border-radius: 20px;
+    letter-spacing: 0.5px;
+  }
+
+  /* FILTERS */
+  .filters-bar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 32px;
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .filters-bar label {
+    font-size: 0.73rem;
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin-right: 4px;
+  }
+  .filter-group { display: flex; align-items: center; gap: 6px; }
+  select {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 12px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    font-family: 'Inter', sans-serif;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  select:hover, select:focus { border-color: var(--accent1); }
+  .btn-reset {
+    background: var(--accent1);
+    color: #fff;
+    border: none;
+    padding: 7px 16px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: 'Inter', sans-serif;
+    transition: opacity 0.2s;
+    margin-left: 8px;
+  }
+  .btn-reset:hover { opacity: 0.85; }
+  .filter-count {
+    margin-left: auto;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 0.78rem;
+    color: var(--accent3);
+    font-weight: 600;
+  }
+
+  /* MAIN LAYOUT */
+  .main { padding: 24px 32px; max-width: 1600px; margin: 0 auto; }
+
+  /* KPI CARDS */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s, border-color 0.2s;
+  }
+  .kpi-card:hover { transform: translateY(-2px); border-color: var(--accent1); }
+  .kpi-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    border-radius: 14px 14px 0 0;
+  }
+  .kpi-card.c1::before { background: linear-gradient(90deg, var(--accent1), var(--accent3)); }
+  .kpi-card.c2::before { background: linear-gradient(90deg, var(--accent2), #ff9b44); }
+  .kpi-card.c3::before { background: linear-gradient(90deg, var(--accent3), var(--accent4)); }
+  .kpi-card.c4::before { background: linear-gradient(90deg, var(--accent4), var(--accent1)); }
+  .kpi-card.c5::before { background: linear-gradient(90deg, var(--accent5), var(--accent2)); }
+  .kpi-label {
+    font-size: 0.72rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    font-weight: 600;
+    margin-bottom: 10px;
+  }
+  .kpi-value {
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+  .kpi-card.c1 .kpi-value { color: var(--accent3); }
+  .kpi-card.c2 .kpi-value { color: var(--accent2); }
+  .kpi-card.c3 .kpi-value { color: var(--accent4); }
+  .kpi-card.c4 .kpi-value { color: var(--accent5); }
+  .kpi-card.c5 .kpi-value { color: var(--accent1); }
+  .kpi-sub {
+    font-size: 0.75rem;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  /* CHART GRID */
+  .charts-grid {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    transition: border-color 0.2s;
+  }
+  .chart-card:hover { border-color: var(--border); }
+  .chart-card.col-8 { grid-column: span 8; }
+  .chart-card.col-4 { grid-column: span 4; }
+  .chart-card.col-6 { grid-column: span 6; }
+  .chart-card.col-12 { grid-column: span 12; }
+  .chart-card.col-5 { grid-column: span 5; }
+  .chart-card.col-7 { grid-column: span 7; }
+
+  .chart-title {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .chart-title .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .chart-wrap { position: relative; }
+
+  /* TABLE */
+  .table-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 24px;
+  }
+  .table-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .table-title {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+  .search-input {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    font-family: 'Inter', sans-serif;
+    width: 220px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .search-input:focus { border-color: var(--accent1); }
+  .table-wrap { overflow-x: auto; max-height: 340px; overflow-y: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+  }
+  thead tr { position: sticky; top: 0; z-index: 2; }
+  th {
+    background: var(--surface2);
+    color: var(--muted);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-size: 0.7rem;
+    padding: 10px 12px;
+    text-align: left;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--border);
+  }
+  th:hover { color: var(--text); }
+  td {
+    padding: 9px 12px;
+    border-bottom: 1px solid rgba(45,49,84,0.5);
+    color: var(--text);
+    white-space: nowrap;
+    font-size: 0.78rem;
+  }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--surface2); }
+
+  .badge {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 20px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+  }
+  .badge-discharged { background: rgba(76,201,240,0.15); color: var(--discharged); }
+  .badge-died { background: rgba(247,37,133,0.15); color: var(--died); }
+  .badge-unknown { background: rgba(139,146,184,0.15); color: var(--unknown); }
+  .badge-other { background: rgba(255,209,102,0.15); color: var(--other); }
+
+  .sex-m { color: var(--accent3); }
+  .sex-f { color: var(--accent2); }
+
+  .pagination {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+  .page-info { font-size: 0.76rem; color: var(--muted); }
+  .page-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 5px 12px;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    cursor: pointer;
+    font-family: 'Inter', sans-serif;
+    transition: background 0.2s;
+  }
+  .page-btn:hover:not(:disabled) { background: var(--accent1); border-color: var(--accent1); }
+  .page-btn:disabled { opacity: 0.35; cursor: default; }
+
+  /* FOOTER */
+  .footer {
+    text-align: center;
+    padding: 20px 32px;
+    color: var(--muted);
+    font-size: 0.73rem;
+    border-top: 1px solid var(--border);
+    margin-top: 8px;
+  }
+
+  @media (max-width: 900px) {
+    .charts-grid { grid-template-columns: 1fr; }
+    .chart-card.col-8, .chart-card.col-4, .chart-card.col-6,
+    .chart-card.col-12, .chart-card.col-5, .chart-card.col-7 {
+      grid-column: span 1;
+    }
+    .main { padding: 16px; }
+    .header, .filters-bar { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <h1>Isolation Ward Register — Analytical Dashboard</h1>
+    <p>Federal Medical Centre Yola &nbsp;·&nbsp; Adamawa State, Nigeria &nbsp;·&nbsp; 2020–2026</p>
+  </div>
+  <div class="header-badge">308 Patients</div>
+</div>
+
+<div class="filters-bar">
+  <div class="filter-group">
+    <label>Year</label>
+    <select id="fYear">
+      <option value="">All Years</option>
+      <option>2020</option><option>2021</option><option>2022</option>
+      <option>2023</option><option>2024</option><option>2025</option><option>2026</option>
+    </select>
+  </div>
+  <div class="filter-group">
+    <label>Disease</label>
+    <select id="fDisease">
+      <option value="">All Diseases</option>
+      <option>COVID-19</option><option>Diphtheria</option>
+      <option>Lassa Fever</option><option>Cholera</option><option>Other/Unknown</option>
+    </select>
+  </div>
+  <div class="filter-group">
+    <label>Sex</label>
+    <select id="fSex">
+      <option value="">All</option>
+      <option>Male</option><option>Female</option><option>Unknown</option>
+    </select>
+  </div>
+  <div class="filter-group">
+    <label>Outcome</label>
+    <select id="fOutcome">
+      <option value="">All Outcomes</option>
+      <option value="Discharged">Discharged</option>
+      <option value="Died">Died</option>
+      <option value="Unknown">Unknown</option>
+    </select>
+  </div>
+  <button class="btn-reset" onclick="resetFilters()">Reset</button>
+  <div class="filter-count" id="filterCount">308 records</div>
+</div>
+
+<div class="main">
+
+  <!-- KPI CARDS -->
+  <div class="kpi-grid">
+    <div class="kpi-card c1">
+      <div class="kpi-label">Total Admissions</div>
+      <div class="kpi-value" id="kTotal">308</div>
+      <div class="kpi-sub">All filtered patients</div>
+    </div>
+    <div class="kpi-card c2">
+      <div class="kpi-label">Deaths</div>
+      <div class="kpi-value" id="kDeaths">85</div>
+      <div class="kpi-sub" id="kDeathsSub">27.6% CFR</div>
+    </div>
+    <div class="kpi-card c3">
+      <div class="kpi-label">Discharged</div>
+      <div class="kpi-value" id="kDischarged">198</div>
+      <div class="kpi-sub" id="kDischargedSub">64.3% of total</div>
+    </div>
+    <div class="kpi-card c4">
+      <div class="kpi-label">Avg Stay (days)</div>
+      <div class="kpi-value" id="kAvgStay">27.3</div>
+      <div class="kpi-sub">Among known stays</div>
+    </div>
+    <div class="kpi-card c5">
+      <div class="kpi-label">Unknown Outcome</div>
+      <div class="kpi-value" id="kUnknown">25</div>
+      <div class="kpi-sub" id="kUnknownSub">8.1% of total</div>
+    </div>
+  </div>
+
+  <!-- CHARTS ROW 1 -->
+  <div class="charts-grid">
+
+    <div class="chart-card col-8">
+      <div class="chart-title">
+        <span class="dot" style="background:var(--accent1)"></span>
+        Annual Admissions & Outcomes
+      </div>
+      <div class="chart-wrap" style="height:220px">
+        <canvas id="chartAnnual"></canvas>
+      </div>
+    </div>
+
+    <div class="chart-card col-4">
+      <div class="chart-title">
+        <span class="dot" style="background:var(--accent2)"></span>
+        Outcome Distribution
+      </div>
+      <div class="chart-wrap" style="height:220px">
+        <canvas id="chartOutcome"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- CHARTS ROW 2 -->
+  <div class="charts-grid">
+
+    <div class="chart-card col-5">
+      <div class="chart-title">
+        <span class="dot" style="background:var(--accent3)"></span>
+        Disease Category Breakdown
+      </div>
+      <div class="chart-wrap" style="height:200px">
+        <canvas id="chartDisease"></canvas>
+      </div>
+    </div>
+
+    <div class="chart-card col-4">
+      <div class="chart-title">
+        <span class="dot" style="background:var(--accent4)"></span>
+        Age Group Distribution
+      </div>
+      <div class="chart-wrap" style="height:200px">
+        <canvas id="chartAge"></canvas>
+      </div>
+    </div>
+
+    <div class="chart-card col-3">
+      <div class="chart-title">
+        <span class="dot" style="background:var(--accent5)"></span>
+        Sex Distribution
+      </div>
+      <div class="chart-wrap" style="height:200px">
+        <canvas id="chartSex"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- CHARTS ROW 3 -->
+  <div class="charts-grid">
+
+    <div class="chart-card col-6">
+      <div class="chart-title">
+        <span class="dot" style="background:var(--accent2)"></span>
+        Monthly Admissions Heatmap
+      </div>
+      <div class="chart-wrap" style="height:180px">
+        <canvas id="chartMonthly"></canvas>
+      </div>
+    </div>
+
+    <div class="chart-card col-6">
+      <div class="chart-title">
+        <span class="dot" style="background:var(--accent1)"></span>
+        Case Fatality Rate by Year (%)
+      </div>
+      <div class="chart-wrap" style="height:180px">
+        <canvas id="chartCFR"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- DATA TABLE -->
+  <div class="table-card">
+    <div class="table-header">
+      <div class="table-title">📋 Patient Records</div>
+      <input class="search-input" id="searchInput" placeholder="Search name, disease..." oninput="applyAll()">
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th onclick="sortTable('Serial_No')">#</th>
+            <th onclick="sortTable('Patient Name')">Patient Name</th>
+            <th onclick="sortTable('Sex')">Sex</th>
+            <th onclick="sortTable('Age')">Age</th>
+            <th onclick="sortTable('Primary_Disease_Category')">Disease</th>
+            <th onclick="sortTable('Admission_Year')">Year</th>
+            <th onclick="sortTable('Admission_Month')">Month</th>
+            <th onclick="sortTable('Length_of_Stay_Days')">LOS (days)</th>
+            <th onclick="sortTable('Outcome_Standardized')">Outcome</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+    <div class="pagination">
+      <span class="page-info" id="pageInfo"></span>
+      <button class="page-btn" id="prevBtn" onclick="changePage(-1)">← Prev</button>
+      <button class="page-btn" id="nextBtn" onclick="changePage(1)">Next →</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="footer">
+  Federal Medical Centre Yola — Isolation Ward Patient Register &nbsp;|&nbsp; Data period: Jan 2020 – Apr 2026 &nbsp;|&nbsp; 308 total patients
+</div>
+
+<script>
+const RAW = [{"Serial_No":1,"Patient Name":"Ahmed Rufai","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":1,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":2,"Patient Name":"MFSAT UMAR","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":3,"Patient Name":"Bubu Hamuda","Sex":"Male","Age":58.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Positive (Outcome Unclear)"},{"Serial_No":4,"Patient Name":"Usman Hussaini","Sex":"Male","Age":60.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":5,"Patient Name":"Mustapha B. Mohammed","Sex":"Male","Age":79.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":6,"Patient Name":"Musa Lytu","Sex":"Male","Age":35.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Positive (Outcome Unclear)"},{"Serial_No":7,"Patient Name":"Layi Ibrahim","Sex":"Male","Age":56.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":8,"Patient Name":"OLA ILIMAG","Sex":"Unknown","Age":56.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":9,"Patient Name":"Felix Henry","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":10,"Patient Name":"Lapary Magdalupe","Sex":"Male","Age":52.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":11,"Patient Name":"Obigade Hori","Sex":"Unknown","Age":32.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":12,"Patient Name":"Yoshile Anthony","Sex":"Male","Age":55.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":13,"Patient Name":"Ahura Aisa","Sex":"Female","Age":100.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":14,"Patient Name":"Bog Brisha","Sex":"Male","Age":74.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":15,"Patient Name":"Dema Ibrahim Gerenu","Sex":"Male","Age":66.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":16,"Patient Name":"Macare Ahmed","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":17,"Patient Name":"Empelian Calvin","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Unknown"},{"Serial_No":18,"Patient Name":"Kefel William","Sex":"Male","Age":42.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":6,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":19,"Patient Name":"Abu Baker Salisu","Sex":"Male","Age":30.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":6,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":20,"Patient Name":"Jimoari Stephen D.","Sex":"Male","Age":50.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":21,"Patient Name":"Usman","Sex":"Male","Age":67.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":22,"Patient Name":"Hammare Appi","Sex":"Male","Age":61.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Unknown"},{"Serial_No":23,"Patient Name":"Audu Yusuf","Sex":"Male","Age":62.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Unknown"},{"Serial_No":24,"Patient Name":"Samata Abare","Sex":"Male","Age":33.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Unknown"},{"Serial_No":25,"Patient Name":"Nawuso Ageep","Sex":"Male","Age":62.0,"Primary_Disease_Category":"COVID-19","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Unknown"},{"Serial_No":26,"Patient Name":"Ramla Aminu","Sex":"Female","Age":52.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Unknown"},{"Serial_No":27,"Patient Name":"Halatu Hassan","Sex":"Female","Age":52.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Unknown"},{"Serial_No":28,"Patient Name":"Rabi Abi","Sex":"Female","Age":53.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Unknown"},{"Serial_No":29,"Patient Name":"Adama Aisha Sheku","Sex":"Female","Age":51.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Unknown"},{"Serial_No":30,"Patient Name":"Fati Obliyunwo","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":31,"Patient Name":"Inaya Magid","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":32,"Patient Name":"Grumba Innocent","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Died"},{"Serial_No":33,"Patient Name":"Fidelis Olaiy","Sex":"Male","Age":68.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":34,"Patient Name":"Ejikechi Santaian","Sex":"Male","Age":48.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2020,"Admission_Month":7,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":35,"Patient Name":"Umarun Bello Alageri","Sex":"Male","Age":50.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Died"},{"Serial_No":36,"Patient Name":"Alhagiru","Sex":"Male","Age":34.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":8.0,"Outcome_Standardized":"Discharged (Negative)"},{"Serial_No":37,"Patient Name":"Timofitars","Sex":"Male","Age":37.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":8.0,"Outcome_Standardized":"Discharged (Negative)"},{"Serial_No":38,"Patient Name":"Aba Thonuare","Sex":"Male","Age":70.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":39,"Patient Name":"Noa Senan","Sex":"Male","Age":20.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":40,"Patient Name":"Mani Cap","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":41,"Patient Name":"Nurwideen","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":8.0,"Outcome_Standardized":"Discharged (Negative)"},{"Serial_No":42,"Patient Name":"Andrews Patience","Sex":"Female","Age":68.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":43,"Patient Name":"Margaret Arthemy","Sex":"Female","Age":60.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":44,"Patient Name":"Awa Ruhim","Sex":"Male","Age":59.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":45,"Patient Name":"Emmanuel Alalelo","Sex":"Male","Age":60.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Unknown"},{"Serial_No":46,"Patient Name":"Torresa Ridley","Sex":"Male","Age":50.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":47,"Patient Name":"Ajiya Baraq","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":48,"Patient Name":"Fell Awe","Sex":"Unknown","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":67.0,"Outcome_Standardized":"Discharged"},{"Serial_No":49,"Patient Name":"Alahai Domo","Sex":"Unknown","Age":60.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":105.0,"Outcome_Standardized":"Discharged"},{"Serial_No":50,"Patient Name":"Hen Johanna","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":124.0,"Outcome_Standardized":"Discharged"},{"Serial_No":51,"Patient Name":"Habuwa Akhalayang","Sex":"Female","Age":32.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":8.0,"Outcome_Standardized":"Discharged"},{"Serial_No":52,"Patient Name":"Alhaya Salem","Sex":"Female","Age":52.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":53,"Patient Name":"Tangi Suine","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":54,"Patient Name":"Rukaye Suri Wata","Sex":"Female","Age":54.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":122.0,"Outcome_Standardized":"Discharged"},{"Serial_No":55,"Patient Name":"Aya Joy Awanan","Sex":"Female","Age":45.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":152.0,"Outcome_Standardized":"Discharged"},{"Serial_No":56,"Patient Name":"Esther Elute Guam","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":57,"Patient Name":"Ajeila Ishango","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":93.0,"Outcome_Standardized":"Discharged"},{"Serial_No":58,"Patient Name":"Lam Alayu","Sex":"Male","Age":23.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":59,"Patient Name":"Andonahulali Kule","Sex":"Female","Age":45.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":60,"Patient Name":"Nackivara Commen","Sex":"Male","Age":60.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":61,"Patient Name":"Chom Mbumo Abel","Sex":"Male","Age":22.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Unknown"},{"Serial_No":62,"Patient Name":"Antwi Ali Agyemei","Sex":"Male","Age":45.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":63,"Patient Name":"Jukwu Asambo","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":5,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":64,"Patient Name":"Abdullahi Ramatu","Sex":"Female","Age":41.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":10,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":65,"Patient Name":"Harun Sani","Sex":"Male","Age":41.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":10,"Length_of_Stay_Days":0.0,"Outcome_Standardized":"Died"},{"Serial_No":66,"Patient Name":"Ngbale Rabi","Sex":"Female","Age":41.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":10,"Length_of_Stay_Days":15.0,"Outcome_Standardized":"Died"},{"Serial_No":67,"Patient Name":"Saad Amina","Sex":"Female","Age":60.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":10,"Length_of_Stay_Days":6.0,"Outcome_Standardized":"Discharged"},{"Serial_No":68,"Patient Name":"Suleiman Hamidu","Sex":"Male","Age":51.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":10,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Discharged"},{"Serial_No":69,"Patient Name":"Mathias Josephine","Sex":"Female","Age":50.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2020,"Admission_Month":10,"Length_of_Stay_Days":35.0,"Outcome_Standardized":"Died"},{"Serial_No":70,"Patient Name":"Okpfoi Ikechukwu","Sex":"Male","Age":60.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":10,"Length_of_Stay_Days":31.0,"Outcome_Standardized":"Discharged (Negative)"},{"Serial_No":71,"Patient Name":"Ibrahim Amina","Sex":"Female","Age":25.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2020,"Admission_Month":11,"Length_of_Stay_Days":6.0,"Outcome_Standardized":"Discharged (Negative)"},{"Serial_No":72,"Patient Name":"Shedrach Walter","Sex":"Male","Age":17.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":11,"Length_of_Stay_Days":14.0,"Outcome_Standardized":"Died"},{"Serial_No":73,"Patient Name":"Terndase Anatinde","Sex":"Male","Age":35.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":11,"Length_of_Stay_Days":13.0,"Outcome_Standardized":"Arrived/Transferred"},{"Serial_No":74,"Patient Name":"ATWAL SAADATM","Sex":"Female","Age":17.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2020,"Admission_Month":11,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Discharged"},{"Serial_No":75,"Patient Name":"Mahmud Aminu","Sex":"Male","Age":55.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":3,"Length_of_Stay_Days":267.0,"Outcome_Standardized":"Discharged"},{"Serial_No":76,"Patient Name":"Nelama Sameandi Vernali","Sex":"Male","Age":68.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":3,"Length_of_Stay_Days":262.0,"Outcome_Standardized":"Discharged"},{"Serial_No":77,"Patient Name":"Abubakar Said Amma","Sex":"Male","Age":29.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":78,"Patient Name":"Miss Mahmud","Sex":"Male","Age":64.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":6.0,"Outcome_Standardized":"Died"},{"Serial_No":79,"Patient Name":"Iss Adenu","Sex":"Male","Age":50.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":14.0,"Outcome_Standardized":"Died"},{"Serial_No":80,"Patient Name":"Alfa Ahmed","Sex":"Male","Age":66.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":2.0,"Outcome_Standardized":"Died"},{"Serial_No":81,"Patient Name":"Ngaela Mohamd","Sex":"Male","Age":60.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":2.0,"Outcome_Standardized":"Died"},{"Serial_No":82,"Patient Name":"Buka Peter","Sex":"Male","Age":75.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":83,"Patient Name":"YAHIEN BILHAM","Sex":"Male","Age":78.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":84,"Patient Name":"PAUL AMOS","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Died"},{"Serial_No":85,"Patient Name":"Sunday Veronica","Sex":"Female","Age":78.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":13.0,"Outcome_Standardized":"Positive (Outcome Unclear)"},{"Serial_No":86,"Patient Name":"Plasei James","Sex":"Male","Age":60.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":18.0,"Outcome_Standardized":"Discharged"},{"Serial_No":87,"Patient Name":"Ishiyaku Kaiyanu A.","Sex":"Male","Age":56.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":88,"Patient Name":"Abubakar Haipsafu","Sex":"Female","Age":55.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":3.0,"Outcome_Standardized":"Discharged"},{"Serial_No":89,"Patient Name":"Alfa Patrick","Sex":"Female","Age":65.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":4.0,"Outcome_Standardized":"Discharged"},{"Serial_No":90,"Patient Name":"Raji Abdurahman","Sex":"Male","Age":73.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":2.0,"Outcome_Standardized":"Unknown"},{"Serial_No":91,"Patient Name":"Lamoru Goriko","Sex":"Male","Age":48.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":4.0,"Outcome_Standardized":"Unknown"},{"Serial_No":92,"Patient Name":"Ricardo Linus","Sex":"Male","Age":37.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":93,"Patient Name":"Gershon Brisela","Sex":"Male","Age":66.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":94,"Patient Name":"Ahmad Marayi","Sex":"Male","Age":60.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":95,"Patient Name":"Adamu Ruth Tanfer","Sex":"Female","Age":60.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":96,"Patient Name":"Adamu Dada Tarfa","Sex":"Male","Age":70.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":97,"Patient Name":"Shehu Ibrahim","Sex":"Male","Age":36.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2020,"Admission_Month":12,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":98,"Patient Name":"Saje Abubakar","Sex":"Male","Age":74.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":99,"Patient Name":"Ella Salmina","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":100,"Patient Name":"Abubakar Tashiru","Sex":"Male","Age":37.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":101,"Patient Name":"Matthew Cantu","Sex":"Female","Age":35.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":102,"Patient Name":"Ica Agelba Heican","Sex":"Male","Age":37.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":103,"Patient Name":"Abubakar Hiecan","Sex":"Male","Age":69.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":104,"Patient Name":"Danida Bitcock","Sex":"Female","Age":67.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":8.0,"Outcome_Standardized":"Discharged"},{"Serial_No":105,"Patient Name":"Vikat Moses","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":106,"Patient Name":"Barima Dames","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":107,"Patient Name":"Bola Sneaker","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":108,"Patient Name":"Semanu Dames","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":109,"Patient Name":"Musa Isa Babat","Sex":"Female","Age":53.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":110,"Patient Name":"Vincent Heleni","Sex":"Male","Age":55.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":111,"Patient Name":"Musu Amy","Sex":"Female","Age":53.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":112,"Patient Name":"Klose Aputes","Sex":"Unknown","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":113,"Patient Name":"Barasa Iyala","Sex":"Female","Age":42.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":114,"Patient Name":"Dakawo Yaro","Sex":"Unknown","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":115,"Patient Name":"Maro Isfaalfa","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":116,"Patient Name":"Bawa Talaka","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":117,"Patient Name":"Garba Salem","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":118,"Patient Name":"Longjre C","Sex":"Unknown","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":119,"Patient Name":"Simona Ayaga","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":6,"Length_of_Stay_Days":11.0,"Outcome_Standardized":"Discharged"},{"Serial_No":120,"Patient Name":"Keecharo Anisa","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":6,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":121,"Patient Name":"Mahmud Afatao","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":9,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":122,"Patient Name":"Admission 2","Sex":"Unknown","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":9,"Length_of_Stay_Days":8.0,"Outcome_Standardized":"Discharged (Negative)"},{"Serial_No":123,"Patient Name":"Admission 2","Sex":"Unknown","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":9,"Length_of_Stay_Days":8.0,"Outcome_Standardized":"Discharged (Negative)"},{"Serial_No":124,"Patient Name":"Appamna A.","Sex":"Female","Age":48.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Positive (Outcome Unclear)"},{"Serial_No":125,"Patient Name":"Bello Bayou","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":11.0,"Outcome_Standardized":"Positive (Outcome Unclear)"},{"Serial_No":126,"Patient Name":"Iet Helios Bweh","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":4.0,"Outcome_Standardized":"Positive (Outcome Unclear)"},{"Serial_No":127,"Patient Name":"Ahmad Zeylan","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":15.0,"Outcome_Standardized":"Discharged"},{"Serial_No":128,"Patient Name":"Styl Alexandri","Sex":"Unknown","Age":45.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":51.0,"Outcome_Standardized":"Discharged"},{"Serial_No":129,"Patient Name":"Yakubu Sanni","Sex":"Male","Age":85.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":24.0,"Outcome_Standardized":"Died"},{"Serial_No":130,"Patient Name":"Georgia Amma Ni","Sex":"Male","Age":60.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":131,"Patient Name":"Mbenya Pullen","Sex":"Female","Age":55.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":8.0,"Outcome_Standardized":"Discharged"},{"Serial_No":132,"Patient Name":"Al Heliona","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Discharged"},{"Serial_No":133,"Patient Name":"Nkrnya Relenis","Sex":"Female","Age":55.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":134,"Patient Name":"Usman Abdullahi","Sex":"Male","Age":65.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":5.0,"Outcome_Standardized":"Died"},{"Serial_No":135,"Patient Name":"Abubakar Binta","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":5.0,"Outcome_Standardized":"Died"},{"Serial_No":136,"Patient Name":"Muttiple Cletus","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":137,"Patient Name":"Petro Rosaline","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":138,"Patient Name":"Hijiloya Kilijono","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":139,"Patient Name":"Discharged","Sex":"Unknown","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":10,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Died"},{"Serial_No":140,"Patient Name":"Hassam Boadedi","Sex":"Male","Age":58.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":10.0,"Outcome_Standardized":"Discharged"},{"Serial_No":141,"Patient Name":"Melanie Moro","Sex":"Female","Age":64.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":142,"Patient Name":"Sungadoru Moro","Sex":"Male","Age":62.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":143,"Patient Name":"Mahmadu Huncaru","Sex":"Male","Age":58.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":144,"Patient Name":"Huere Saboru","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":11.0,"Outcome_Standardized":"Died"},{"Serial_No":145,"Patient Name":"Cer Maghabar","Sex":"Unknown","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":146,"Patient Name":"Ahmed Yls","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":147,"Patient Name":"Smith","Sex":"Unknown","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":148,"Patient Name":"Ronidi Gwein","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":11.0,"Outcome_Standardized":"Discharged"},{"Serial_No":149,"Patient Name":"Pule Iswa","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":18.0,"Outcome_Standardized":"Discharged"},{"Serial_No":150,"Patient Name":"James Umkabang","Sex":"Male","Age":29.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":151,"Patient Name":"Sybil May","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":152,"Patient Name":"Ibusohen Hausou","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":153,"Patient Name":"Umar (Undekusg)","Sex":"Male","Age":29.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":154,"Patient Name":"Sinya Ceh. BN/Hse Route","Sex":"Male","Age":20.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":155,"Patient Name":"DS Turns R/o","Sex":"Unknown","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":11,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":156,"Patient Name":"Symon Phase E Anasho","Sex":"Unknown","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":12,"Length_of_Stay_Days":8.0,"Outcome_Standardized":"Discharged"},{"Serial_No":157,"Patient Name":"Mulsion Yls","Sex":"Unknown","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":12,"Length_of_Stay_Days":18.0,"Outcome_Standardized":"Discharged"},{"Serial_No":158,"Patient Name":"Onove Sosi","Sex":"Unknown","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":12,"Length_of_Stay_Days":18.0,"Outcome_Standardized":"Discharged"},{"Serial_No":159,"Patient Name":"Felix Goodhews","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2021,"Admission_Month":12,"Length_of_Stay_Days":18.0,"Outcome_Standardized":"Discharged"},{"Serial_No":160,"Patient Name":"Abdullahi Joma","Sex":"Female","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":2,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":161,"Patient Name":"Sanad Bello","Sex":"Male","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":1,"Length_of_Stay_Days":29.0,"Outcome_Standardized":"Discharged"},{"Serial_No":162,"Patient Name":"Pati Amina","Sex":"Female","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":163,"Patient Name":"Msya","Sex":"Female","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":164,"Patient Name":"Ams Mo Zerond","Sex":"Unknown","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":165,"Patient Name":"Mstinus Yla","Sex":"Female","Age":50.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2022,"Admission_Month":2,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":166,"Patient Name":"Efom Fancy Chan Fadomy","Sex":"Unknown","Age":35.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2022,"Admission_Month":2,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":167,"Patient Name":"Ams Mo","Sex":"Unknown","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":2,"Length_of_Stay_Days":5.0,"Outcome_Standardized":"Discharged"},{"Serial_No":168,"Patient Name":"Saad Abudu Ambilyam","Sex":"Male","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":3,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":169,"Patient Name":"Felix Goodness","Sex":"Female","Age":29.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2022,"Admission_Month":3,"Length_of_Stay_Days":38.0,"Outcome_Standardized":"Died"},{"Serial_No":170,"Patient Name":"Mbionwu","Sex":"Male","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":3,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":171,"Patient Name":"Mumdoso 1/L","Sex":"Unknown","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":3,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":172,"Patient Name":"Makiras Mla","Sex":"Unknown","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":173,"Patient Name":"Amsho","Sex":"Unknown","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":174,"Patient Name":"Abdullahi Toro","Sex":"Male","Age":35.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":175,"Patient Name":"Abdullahi Tanko","Sex":"Male","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":176,"Patient Name":"Stele","Sex":"Unknown","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":177,"Patient Name":"Slims","Sex":"Unknown","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":178,"Patient Name":"Slims","Sex":"Unknown","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":179,"Patient Name":"Stele 3","Sex":"Unknown","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged (Negative)"},{"Serial_No":180,"Patient Name":"CC0693","Sex":"Unknown","Age":35.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged (Negative)"},{"Serial_No":181,"Patient Name":"A1 K/u VHF Mid Lassa","Sex":"Female","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":182,"Patient Name":"Brimo Ahu Sat Albloss","Sex":"Unknown","Age":35.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":183,"Patient Name":"Belle Reisi","Sex":"Female","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2026,"Admission_Month":3,"Length_of_Stay_Days":4.0,"Outcome_Standardized":"Unknown"},{"Serial_No":184,"Patient Name":"Wandaru Imagia","Sex":"Female","Age":9.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2026,"Admission_Month":4,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Unknown"},{"Serial_No":185,"Patient Name":"Pre Abba Sanaa","Sex":"Female","Age":48.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":4,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":186,"Patient Name":"Amanatu Atakabo","Sex":"Male","Age":34.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":4,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":187,"Patient Name":"Imam Malo Issa Hassan","Sex":"Male","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":4,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":188,"Patient Name":"[MAY 2022 SUMMARY]","Sex":"Unknown","Age":"N/A","Primary_Disease_Category":"Unknown","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":189,"Patient Name":"Muhammad Shehu Ibrahim","Sex":"Male","Age":24.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2022,"Admission_Month":6,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Died"},{"Serial_No":190,"Patient Name":"[JUNE 2022 SUMMARY]","Sex":"Unknown","Age":"N/A","Primary_Disease_Category":"Unknown","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":191,"Patient Name":"Lawan","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":9,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":192,"Patient Name":"Rutu","Sex":"Male","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":9,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":193,"Patient Name":"Doris Abdullahi","Sex":"Male","Age":35.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2022,"Admission_Month":9,"Length_of_Stay_Days":96.0,"Outcome_Standardized":"Discharged"},{"Serial_No":194,"Patient Name":"Cheng Lei","Sex":"Unknown","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":9,"Length_of_Stay_Days":95.0,"Outcome_Standardized":"Discharged"},{"Serial_No":195,"Patient Name":"Leigam Amina","Sex":"Female","Age":28.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2022,"Admission_Month":9,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":196,"Patient Name":"Mal Sislom","Sex":"Unknown","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":6,"Length_of_Stay_Days":138.0,"Outcome_Standardized":"Died"},{"Serial_No":197,"Patient Name":"Amanatu Sislom","Sex":"Male","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":6,"Length_of_Stay_Days":8.0,"Outcome_Standardized":"Discharged"},{"Serial_No":198,"Patient Name":"Unknown","Sex":"Unknown","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":6,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":199,"Patient Name":"Launaa Hamawa","Sex":"Female","Age":40.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2022,"Admission_Month":9,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":200,"Patient Name":"Samosa Ali","Sex":"Male","Age":25.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2022,"Admission_Month":9,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":201,"Patient Name":"Usman Munamudu","Sex":"Male","Age":28.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2022,"Admission_Month":9,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":202,"Patient Name":"Yakubu Mohamad","Sex":"Male","Age":35.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2022,"Admission_Month":10,"Length_of_Stay_Days":1.0,"Outcome_Standardized":"Discharged"},{"Serial_No":203,"Patient Name":"Mohamoued Tibet","Sex":"Male","Age":35.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2022,"Admission_Month":10,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":204,"Patient Name":"Abdullahi Amine","Sex":"Female","Age":20.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2022,"Admission_Month":10,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":205,"Patient Name":"Bida Aisha","Sex":"Female","Age":35.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2022,"Admission_Month":10,"Length_of_Stay_Days":18.0,"Outcome_Standardized":"Discharged"},{"Serial_No":206,"Patient Name":"Reful Apu Ter VHF Lassa","Sex":"Female","Age":40.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2022,"Admission_Month":10,"Length_of_Stay_Days":20.0,"Outcome_Standardized":"Discharged"},{"Serial_No":207,"Patient Name":"Baba Dudu","Sex":"Female","Age":35.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2022,"Admission_Month":10,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":208,"Patient Name":"JANUARY 2022 Summary","Sex":"Unknown","Age":"N/A","Primary_Disease_Category":"Unknown","Admission_Year":2022,"Admission_Month":10,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":209,"Patient Name":"Abdullahi Mug","Sex":"Male","Age":40.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":1,"Length_of_Stay_Days":19.0,"Outcome_Standardized":"Died"},{"Serial_No":210,"Patient Name":"Ibrahim Hadija","Sex":"Female","Age":18.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2023,"Admission_Month":3,"Length_of_Stay_Days":2.0,"Outcome_Standardized":"Died"},{"Serial_No":211,"Patient Name":"Salu Usman","Sex":"Male","Age":50.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2023,"Admission_Month":3,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":212,"Patient Name":"Bello Yamila","Sex":"Male","Age":35.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2023,"Admission_Month":3,"Length_of_Stay_Days":10.0,"Outcome_Standardized":"Discharged"},{"Serial_No":213,"Patient Name":"Ariba Aisha Abari","Sex":"Female","Age":40.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":3,"Length_of_Stay_Days":12.0,"Outcome_Standardized":"Unknown"},{"Serial_No":214,"Patient Name":"Ibrahim Asmau","Sex":"Female","Age":35.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2023,"Admission_Month":5,"Length_of_Stay_Days":17.0,"Outcome_Standardized":"Died"},{"Serial_No":215,"Patient Name":"Garmi","Sex":"Female","Age":35.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2023,"Admission_Month":7,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":216,"Patient Name":"Augustus Macgm","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2023,"Admission_Month":9,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":217,"Patient Name":"Musa Fatima","Sex":"Female","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2023,"Admission_Month":9,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":218,"Patient Name":"Usman Abdullahi","Sex":"Male","Age":40.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2023,"Admission_Month":9,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":219,"Patient Name":"Pachid Sanus Barkindo","Sex":"Male","Age":45.0,"Primary_Disease_Category":"COVID-19","Admission_Year":2023,"Admission_Month":9,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":220,"Patient Name":"Saleh Hassan","Sex":"Male","Age":15.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":221,"Patient Name":"Ramole","Sex":"Unknown","Age":40.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":0,"Admission_Month":0,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":222,"Patient Name":"Mohammed Ahmed","Sex":"Male","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":10,"Length_of_Stay_Days":31.0,"Outcome_Standardized":"Died"},{"Serial_No":223,"Patient Name":"Amwal Ayelomi","Sex":"Female","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":10,"Length_of_Stay_Days":31.0,"Outcome_Standardized":"Discharged"},{"Serial_No":224,"Patient Name":"Lyar Saddique","Sex":"Male","Age":29.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2023,"Admission_Month":11,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Died"},{"Serial_No":225,"Patient Name":"Ahmad Abdullav","Sex":"Female","Age":14.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2023,"Admission_Month":11,"Length_of_Stay_Days":1.0,"Outcome_Standardized":"Discharged"},{"Serial_No":226,"Patient Name":"Joel Abeleko A.","Sex":"Male","Age":20.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":380.0,"Outcome_Standardized":"Discharged"},{"Serial_No":228,"Patient Name":"Umar Sani","Sex":"Male","Age":53.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":229,"Patient Name":"Aliyu Bello","Sex":"Male","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":230,"Patient Name":"D. Sinn Abdulkarim A.","Sex":"Male","Age":45.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Died"},{"Serial_No":231,"Patient Name":"Ojke Adilmyal","Sex":"Female","Age":24.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":232,"Patient Name":"Miru Amina Cintina","Sex":"Female","Age":16.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":233,"Patient Name":"Canta Afaisha","Sex":"Female","Age":35.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":234,"Patient Name":"Canta Muammadu Akamif","Sex":"Male","Age":15.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":235,"Patient Name":"Akele Alelu","Sex":"Male","Age":55.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":236,"Patient Name":"Yorebu Shantabu","Sex":"Male","Age":56.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":156.0,"Outcome_Standardized":"Discharged"},{"Serial_No":237,"Patient Name":"Chjd Thorabu Shantabu","Sex":"Male","Age":40.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":238,"Patient Name":"Abdullahi Nasarmu","Sex":"Male","Age":21.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":239,"Patient Name":"Abdullahi Hana","Sex":"Male","Age":40.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":240,"Patient Name":"Yusuf Zaelma","Sex":"Male","Age":40.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":241,"Patient Name":"Aliyu Marafa","Sex":"Male","Age":66.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":147.0,"Outcome_Standardized":"Died"},{"Serial_No":242,"Patient Name":"Abdulbasitu Rukayu","Sex":"Female","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":56.0,"Outcome_Standardized":"Died"},{"Serial_No":243,"Patient Name":"Sofia Inker A. Burpa","Sex":"Female","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":207.0,"Outcome_Standardized":"Died"},{"Serial_No":244,"Patient Name":"Alla Aliyu & Eppa","Sex":"Male","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":245,"Patient Name":"Abdullah Hauwa","Sex":"Female","Age":70.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":240.0,"Outcome_Standardized":"Discharged"},{"Serial_No":246,"Patient Name":"Beiga Pataya Sanka","Sex":"Female","Age":40.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":240.0,"Outcome_Standardized":"Discharged"},{"Serial_No":247,"Patient Name":"Atoul Abdullangwets","Sex":"Male","Age":31.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":147.0,"Outcome_Standardized":"Died"},{"Serial_No":248,"Patient Name":"Atoul Ahmed Macmount","Sex":"Male","Age":6.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":147.0,"Outcome_Standardized":"Died"},{"Serial_No":249,"Patient Name":"Saton Atous Amos","Sex":"Unknown","Age":40.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":147.0,"Outcome_Standardized":"Discharged"},{"Serial_No":250,"Patient Name":"Atonkar Abassu Asang","Sex":"Male","Age":40.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":251,"Patient Name":"Abubakar Hawud","Sex":"Male","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":190.0,"Outcome_Standardized":"Died"},{"Serial_No":252,"Patient Name":"Saleh Hassan","Sex":"Male","Age":15.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":221.0,"Outcome_Standardized":"Discharged"},{"Serial_No":253,"Patient Name":"Taylor","Sex":"Unknown","Age":40.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Discharged"},{"Serial_No":254,"Patient Name":"Amodu","Sex":"Male","Age":40.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2023,"Admission_Month":12,"Length_of_Stay_Days":291.0,"Outcome_Standardized":"Discharged"},{"Serial_No":255,"Patient Name":"Danashe","Sex":"Female","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2024,"Admission_Month":9,"Length_of_Stay_Days":10.0,"Outcome_Standardized":"Discharged"},{"Serial_No":256,"Patient Name":"Daukar","Sex":"Female","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2024,"Admission_Month":9,"Length_of_Stay_Days":21.0,"Outcome_Standardized":"Died"},{"Serial_No":257,"Patient Name":"Dhaula Tamisu","Sex":"Female","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2024,"Admission_Month":9,"Length_of_Stay_Days":22.0,"Outcome_Standardized":"Died"},{"Serial_No":258,"Patient Name":"Danada Poise","Sex":"Female","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2024,"Admission_Month":9,"Length_of_Stay_Days":22.0,"Outcome_Standardized":"Died"},{"Serial_No":259,"Patient Name":"Assem","Sex":"Male","Age":40.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2024,"Admission_Month":9,"Length_of_Stay_Days":28.0,"Outcome_Standardized":"Discharged"},{"Serial_No":260,"Patient Name":"Barnabas Viter","Sex":"Male","Age":7.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2024,"Admission_Month":10,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":261,"Patient Name":"Ibsatin Musa","Sex":"Male","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2024,"Admission_Month":9,"Length_of_Stay_Days":69.0,"Outcome_Standardized":"Died"},{"Serial_No":263,"Patient Name":"Abdulaziz Sands","Sex":"Female","Age":60.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":1,"Length_of_Stay_Days":269.0,"Outcome_Standardized":"Died"},{"Serial_No":264,"Patient Name":"Shalusha Zaidu","Sex":"Female","Age":40.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":1,"Length_of_Stay_Days":249.0,"Outcome_Standardized":"Discharged"},{"Serial_No":265,"Patient Name":"Mohammed Hoelke","Sex":"Male","Age":45.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2025,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Died"},{"Serial_No":266,"Patient Name":"Ishaku Umar","Sex":"Male","Age":65.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2025,"Admission_Month":1,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":267,"Patient Name":"Sani Margua","Sex":"Female","Age":65.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2025,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":268,"Patient Name":"Sani Mohammed","Sex":"Male","Age":53.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":1,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":269,"Patient Name":"Azizahamed Beta","Sex":"Male","Age":40.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2025,"Admission_Month":1,"Length_of_Stay_Days":38.0,"Outcome_Standardized":"Unknown"},{"Serial_No":270,"Patient Name":"Azuchomede Kelia","Sex":"Female","Age":40.0,"Primary_Disease_Category":"Other/Unknown","Admission_Year":2025,"Admission_Month":1,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Discharged"},{"Serial_No":271,"Patient Name":"Cholera controlled by Meningitis","Sex":"Female","Age":9.0,"Primary_Disease_Category":"Cholera","Admission_Year":2025,"Admission_Month":6,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":272,"Patient Name":"Adamu Nguyen","Sex":"Male","Age":59.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":5,"Length_of_Stay_Days":0.0,"Outcome_Standardized":"Discharged"},{"Serial_No":273,"Patient Name":"Jan Rahone","Sex":"Female","Age":15.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":5,"Length_of_Stay_Days":0.0,"Outcome_Standardized":"Discharged"},{"Serial_No":274,"Patient Name":"Uwatu Abdu Nkurun Amsa","Sex":"Male","Age":9.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":5,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Died"},{"Serial_No":275,"Patient Name":"Geoffrey Eagema","Sex":"Male","Age":10.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":8,"Length_of_Stay_Days":2.0,"Outcome_Standardized":"Died"},{"Serial_No":276,"Patient Name":"Abubakar Usman","Sex":"Male","Age":38.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":8,"Length_of_Stay_Days":2.0,"Outcome_Standardized":"Died"},{"Serial_No":277,"Patient Name":"Abubakar A. Magram","Sex":"Male","Age":41.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":8,"Length_of_Stay_Days":10.0,"Outcome_Standardized":"Died"},{"Serial_No":278,"Patient Name":"Abubakali A. Nagram","Sex":"Unknown","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":9,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":280,"Patient Name":"Abubakar Hopes F.","Sex":"Female","Age":35.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2025,"Admission_Month":9,"Length_of_Stay_Days":2.0,"Outcome_Standardized":"Died"},{"Serial_No":281,"Patient Name":"Bello Muhammed","Sex":"Male","Age":40.0,"Primary_Disease_Category":"Lassa Fever","Admission_Year":2025,"Admission_Month":9,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Died"},{"Serial_No":282,"Patient Name":"Atsubakar Hopes F.","Sex":"Unknown","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":9,"Length_of_Stay_Days":15.0,"Outcome_Standardized":"Died"},{"Serial_No":283,"Patient Name":"Mohammed Tahareci","Sex":"Male","Age":9.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":9,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Died"},{"Serial_No":284,"Patient Name":"Muhammed Tchasyi","Sex":"Male","Age":14.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":9,"Length_of_Stay_Days":13.0,"Outcome_Standardized":"Died"},{"Serial_No":285,"Patient Name":"Muhammed","Sex":"Female","Age":14.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":9,"Length_of_Stay_Days":22.0,"Outcome_Standardized":"Died"},{"Serial_No":286,"Patient Name":"Al Haji Estham","Sex":"Female","Age":12.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":287,"Patient Name":"Allya","Sex":"Male","Age":5.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":288,"Patient Name":"Ibrahim Tamhad","Sex":"Male","Age":12.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":5.0,"Outcome_Standardized":"Discharged"},{"Serial_No":289,"Patient Name":"Ampa Houssou","Sex":"Female","Age":10.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Died"},{"Serial_No":290,"Patient Name":"Aliya","Sex":"Female","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":291,"Patient Name":"Ataly","Sex":"Unknown","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":8.0,"Outcome_Standardized":"Died"},{"Serial_No":292,"Patient Name":"Aliyu","Sex":"Male","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":293,"Patient Name":"Ahmad Aliye","Sex":"Male","Age":9.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":6.0,"Outcome_Standardized":"Died"},{"Serial_No":294,"Patient Name":"Adamu Abdulwahada B.","Sex":"Male","Age":3.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":4.0,"Outcome_Standardized":"Died"},{"Serial_No":295,"Patient Name":"Aliysa A. Alikeso U.","Sex":"Female","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":2.0,"Outcome_Standardized":"Died"},{"Serial_No":296,"Patient Name":"Gen Suge","Sex":"Unknown","Age":8.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":297,"Patient Name":"Ibrahim Suge","Sex":"Male","Age":5.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":"N/A","Outcome_Standardized":"Died"},{"Serial_No":298,"Patient Name":"Ibrahim Atiye","Sex":"Male","Age":12.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Died"},{"Serial_No":299,"Patient Name":"Adamu Umarol-Kite","Sex":"Male","Age":3.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":1.0,"Outcome_Standardized":"Died"},{"Serial_No":300,"Patient Name":"Ahmad Umarl Abduliahi","Sex":"Male","Age":7.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":9.0,"Outcome_Standardized":"Died"},{"Serial_No":301,"Patient Name":"Mohammad Asmau","Sex":"Female","Age":4.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":29.0,"Outcome_Standardized":"Discharged"},{"Serial_No":302,"Patient Name":"Along wol Altima","Sex":"Female","Age":9.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":3.0,"Outcome_Standardized":"Discharged"},{"Serial_No":303,"Patient Name":"Adamu worker","Sex":"Male","Age":9.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Died"},{"Serial_No":304,"Patient Name":"Zulyo Abunwui","Sex":"Male","Age":59.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":22.0,"Outcome_Standardized":"Died"},{"Serial_No":305,"Patient Name":"Mdonna Aroba","Sex":"Female","Age":12.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":7.0,"Outcome_Standardized":"Died"},{"Serial_No":306,"Patient Name":"Unknown","Sex":"Unknown","Age":9.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":45.0,"Outcome_Standardized":"Died"},{"Serial_No":307,"Patient Name":"Zulyo Haurum","Sex":"Male","Age":12.0,"Primary_Disease_Category":"Diphtheria","Admission_Year":2025,"Admission_Month":10,"Length_of_Stay_Days":21.0,"Outcome_Standardized":"Died"}];
+
+const MONTHS = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const CHART_DEFAULTS = {
+  color: '#e8eaf6',
+  plugins: { legend: { labels: { color: '#8b92b8', font: { family: 'Inter', size: 11 }, boxWidth: 12 } } },
+  scales: {
+    x: { grid: { color: 'rgba(45,49,84,0.5)' }, ticks: { color: '#8b92b8', font: { family: 'Inter', size: 10 } } },
+    y: { grid: { color: 'rgba(45,49,84,0.5)' }, ticks: { color: '#8b92b8', font: { family: 'Inter', size: 10 } } }
+  }
+};
+
+let filtered = [...RAW];
+let currentPage = 1;
+const pageSize = 15;
+let sortKey = 'Serial_No';
+let sortAsc = true;
+let charts = {};
+
+function getFilters() {
+  return {
+    year: document.getElementById('fYear').value,
+    disease: document.getElementById('fDisease').value,
+    sex: document.getElementById('fSex').value,
+    outcome: document.getElementById('fOutcome').value,
+    search: document.getElementById('searchInput').value.toLowerCase()
+  };
+}
+
+function normalizeOutcome(o) {
+  if (!o) return 'Unknown';
+  if (o.includes('Discharged')) return 'Discharged';
+  if (o === 'Died') return 'Died';
+  return 'Unknown';
+}
+
+function applyAll() {
+  const f = getFilters();
+  filtered = RAW.filter(r => {
+    if (f.year && String(r.Admission_Year) !== f.year) return false;
+    if (f.disease && r.Primary_Disease_Category !== f.disease) return false;
+    if (f.sex && r.Sex !== f.sex) return false;
+    if (f.outcome) {
+      const norm = normalizeOutcome(r.Outcome_Standardized);
+      if (norm !== f.outcome) return false;
+    }
+    if (f.search) {
+      const hay = (r['Patient Name'] + ' ' + r.Primary_Disease_Category + ' ' + r.Outcome_Standardized).toLowerCase();
+      if (!hay.includes(f.search)) return false;
+    }
+    return true;
+  });
+  currentPage = 1;
+  updateKPIs();
+  updateCharts();
+  renderTable();
+  document.getElementById('filterCount').textContent = filtered.length + ' records';
+}
+
+['fYear','fDisease','fSex','fOutcome'].forEach(id => {
+  document.getElementById(id).addEventListener('change', applyAll);
+});
+
+function resetFilters() {
+  ['fYear','fDisease','fSex','fOutcome'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('searchInput').value = '';
+  applyAll();
+}
+
+function updateKPIs() {
+  const total = filtered.length;
+  const deaths = filtered.filter(r => r.Outcome_Standardized === 'Died').length;
+  const discharged = filtered.filter(r => r.Outcome_Standardized && r.Outcome_Standardized.includes('Discharged')).length;
+  const unknown = filtered.filter(r => normalizeOutcome(r.Outcome_Standardized) === 'Unknown').length;
+  const stays = filtered.filter(r => r.Length_of_Stay_Days !== 'N/A' && r.Length_of_Stay_Days > 0).map(r => r.Length_of_Stay_Days);
+  const avgStay = stays.length ? (stays.reduce((a,b) => a+b, 0) / stays.length).toFixed(1) : 'N/A';
+  const cfr = total ? (deaths / total * 100).toFixed(1) : 0;
+
+  document.getElementById('kTotal').textContent = total;
+  document.getElementById('kDeaths').textContent = deaths;
+  document.getElementById('kDeathsSub').textContent = cfr + '% CFR';
+  document.getElementById('kDischarged').textContent = discharged;
+  document.getElementById('kDischargedSub').textContent = total ? (discharged/total*100).toFixed(1) + '% of total' : '—';
+  document.getElementById('kAvgStay').textContent = avgStay;
+  document.getElementById('kUnknown').textContent = unknown;
+  document.getElementById('kUnknownSub').textContent = total ? (unknown/total*100).toFixed(1) + '% of total' : '—';
+}
+
+function updateCharts() {
+  updateAnnualChart();
+  updateOutcomeChart();
+  updateDiseaseChart();
+  updateAgeChart();
+  updateSexChart();
+  updateMonthlyChart();
+  updateCFRChart();
+}
+
+function destroyChart(id) {
+  if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+}
+
+function makeOptions(extra = {}) {
+  return {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { labels: { color: '#8b92b8', font: { family: 'Inter', size: 11 }, boxWidth: 12 } }, tooltip: { bodyFont: { family: 'Inter' }, titleFont: { family: 'Inter' } } },
+    ...extra
+  };
+}
+
+function updateAnnualChart() {
+  const years = [2020,2021,2022,2023,2024,2025,2026];
+  const admitted = years.map(y => filtered.filter(r => r.Admission_Year === y).length);
+  const deaths = years.map(y => filtered.filter(r => r.Admission_Year === y && r.Outcome_Standardized === 'Died').length);
+  const discharged = years.map(y => filtered.filter(r => r.Admission_Year === y && r.Outcome_Standardized && r.Outcome_Standardized.includes('Discharged')).length);
+  destroyChart('annual');
+  charts['annual'] = new Chart(document.getElementById('chartAnnual'), {
+    type: 'bar',
+    data: {
+      labels: years.map(String),
+      datasets: [
+        { label: 'Admitted', data: admitted, backgroundColor: 'rgba(108,99,255,0.7)', borderRadius: 4, barPercentage: 0.7 },
+        { label: 'Discharged', data: discharged, backgroundColor: 'rgba(76,201,240,0.7)', borderRadius: 4, barPercentage: 0.7 },
+        { label: 'Died', data: deaths, backgroundColor: 'rgba(247,37,133,0.7)', borderRadius: 4, barPercentage: 0.7 },
+      ]
+    },
+    options: { ...makeOptions(), scales: { x: { stacked: false, grid: { color: 'rgba(45,49,84,0.4)' }, ticks: { color: '#8b92b8', font: { family: 'Inter', size: 10 } } }, y: { beginAtZero: true, grid: { color: 'rgba(45,49,84,0.4)' }, ticks: { color: '#8b92b8', font: { family: 'Inter', size: 10 } } } } }
+  });
+}
+
+function updateOutcomeChart() {
+  const discharged = filtered.filter(r => r.Outcome_Standardized && r.Outcome_Standardized.includes('Discharged')).length;
+  const died = filtered.filter(r => r.Outcome_Standardized === 'Died').length;
+  const unknown = filtered.filter(r => normalizeOutcome(r.Outcome_Standardized) === 'Unknown').length;
+  destroyChart('outcome');
+  charts['outcome'] = new Chart(document.getElementById('chartOutcome'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Discharged', 'Died', 'Unknown'],
+      datasets: [{ data: [discharged, died, unknown], backgroundColor: ['rgba(76,201,240,0.85)', 'rgba(247,37,133,0.85)', 'rgba(139,146,184,0.6)'], borderWidth: 2, borderColor: '#1a1d2e' }]
+    },
+    options: { ...makeOptions({ cutout: '62%' }), plugins: { legend: { position: 'bottom', labels: { color: '#8b92b8', font: { family: 'Inter', size: 11 }, boxWidth: 12, padding: 12 } } } }
+  });
+}
+
+function updateDiseaseChart() {
+  const cats = ['COVID-19','Diphtheria','Lassa Fever','Other/Unknown','Cholera','Unknown'];
+  const counts = cats.map(c => filtered.filter(r => r.Primary_Disease_Category === c).length);
+  const colors = ['rgba(108,99,255,0.8)','rgba(247,37,133,0.8)','rgba(76,201,240,0.8)','rgba(255,209,102,0.8)','rgba(123,237,159,0.8)','rgba(139,146,184,0.6)'];
+  destroyChart('disease');
+  charts['disease'] = new Chart(document.getElementById('chartDisease'), {
+    type: 'bar',
+    data: {
+      labels: cats,
+      datasets: [{ label: 'Patients', data: counts, backgroundColor: colors, borderRadius: 5, barPercentage: 0.65 }]
+    },
+    options: { ...makeOptions({ indexAxis: 'y' }), scales: { x: { beginAtZero: true, grid: { color: 'rgba(45,49,84,0.4)' }, ticks: { color: '#8b92b8', font: { family: 'Inter', size: 10 } } }, y: { grid: { color: 'transparent' }, ticks: { color: '#e8eaf6', font: { family: 'Inter', size: 10 } } } }, plugins: { legend: { display: false } } }
+  });
+}
+
+function updateAgeChart() {
+  const bins = [0,5,18,40,60,200];
+  const labels = ['<5','5-17','18-39','40-59','60+'];
+  const counts = labels.map((_, i) => filtered.filter(r => typeof r.Age === 'number' && r.Age >= bins[i] && r.Age < bins[i+1]).length);
+  destroyChart('age');
+  charts['age'] = new Chart(document.getElementById('chartAge'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{ label: 'Patients', data: counts, backgroundColor: ['rgba(123,237,159,0.8)','rgba(76,201,240,0.8)','rgba(108,99,255,0.8)','rgba(255,209,102,0.8)','rgba(247,37,133,0.8)'], borderRadius: 5, barPercentage: 0.7 }]
+    },
+    options: { ...makeOptions(), scales: { x: { grid: { color: 'rgba(45,49,84,0.4)' }, ticks: { color: '#8b92b8', font: { family: 'Inter', size: 10 } } }, y: { beginAtZero: true, grid: { color: 'rgba(45,49,84,0.4)' }, ticks: { color: '#8b92b8', font: { family: 'Inter', size: 10 } } } }, plugins: { legend: { display: false } } }
+  });
+}
+
+function updateSexChart() {
+  const male = filtered.filter(r => r.Sex === 'Male').length;
+  const female = filtered.filter(r => r.Sex === 'Female').length;
+  const unk = filtered.filter(r => r.Sex === 'Unknown').length;
+  destroyChart('sex');
+  charts['sex'] = new Chart(document.getElementById('chartSex'), {
+    type: 'pie',
+    data: {
+      labels: ['Male','Female','Unknown'],
+      datasets: [{ data: [male, female, unk], backgroundColor: ['rgba(76,201,240,0.85)','rgba(247,37,133,0.85)','rgba(139,146,184,0.6)'], borderWidth: 2, borderColor: '#1a1d2e' }]
+    },
+    options: { ...makeOptions(), plugins: { legend: { position: 'bottom', labels: { color: '#8b92b8', font: { family: 'Inter', size: 10 }, boxWidth: 10, padding: 10 } } } }
+  });
+}
+
+function updateMonthlyChart() {
+  const months = Array.from({length:12},(_,i)=>i+1);
+  const counts = months.map(m => filtered.filter(r => r.Admission_Month === m).length);
+  destroyChart('monthly');
+  charts['monthly'] = new Chart(document.getElementById('chartMonthly'), {
+    type: 'bar',
+    data: {
+      labels: MONTHS.slice(1),
+      datasets: [{ label: 'Admissions', data: counts, backgroundColor: counts.map(c => `rgba(108,99,255,${0.3 + c/Math.max(...counts)*0.7})`), borderRadius: 4, barPercentage: 0.75 }]
+    },
+    options: { ...makeOptions(), scales: { x: { grid: { color: 'rgba(45,49,84,0.4)' }, ticks: { color: '#8b92b8', font: { family: 'Inter', size: 10 } } }, y: { beginAtZero: true, grid: { color: 'rgba(45,49,84,0.4)' }, ticks: { color: '#8b92b8', font: { family: 'Inter', size: 10 } } } }, plugins: { legend: { display: false } } }
+  });
+}
+
+function updateCFRChart() {
+  const years = [2020,2021,2022,2023,2024,2025];
+  const cfrs = years.map(y => {
+    const yr = filtered.filter(r => r.Admission_Year === y);
+    const d = yr.filter(r => r.Outcome_Standardized === 'Died').length;
+    return yr.length ? +(d/yr.length*100).toFixed(1) : 0;
+  });
+  destroyChart('cfr');
+  charts['cfr'] = new Chart(document.getElementById('chartCFR'), {
+    type: 'line',
+    data: {
+      labels: years.map(String),
+      datasets: [{ label: 'CFR %', data: cfrs, borderColor: '#f72585', backgroundColor: 'rgba(247,37,133,0.12)', borderWidth: 2.5, pointBackgroundColor: '#f72585', pointRadius: 5, tension: 0.3, fill: true }]
+    },
+    options: { ...makeOptions(), scales: { x: { grid: { color: 'rgba(45,49,84,0.4)' }, ticks: { color: '#8b92b8', font: { family: 'Inter', size: 10 } } }, y: { beginAtZero: true, max: 100, grid: { color: 'rgba(45,49,84,0.4)' }, ticks: { color: '#8b92b8', font: { family: 'Inter', size: 10 }, callback: v => v + '%' } } }, plugins: { legend: { display: false } } }
+  });
+}
+
+function outcomeBadge(o) {
+  if (!o) return `<span class="badge badge-unknown">Unknown</span>`;
+  if (o.includes('Discharged')) return `<span class="badge badge-discharged">${o === 'Discharged' ? 'Discharged' : 'Discharged+'}  </span>`;
+  if (o === 'Died') return `<span class="badge badge-died">Died</span>`;
+  return `<span class="badge badge-other">${o}</span>`;
+}
+
+function sexSpan(s) {
+  if (s === 'Male') return `<span class="sex-m">♂ Male</span>`;
+  if (s === 'Female') return `<span class="sex-f">♀ Female</span>`;
+  return `<span style="color:var(--muted)">—</span>`;
+}
+
+function renderTable() {
+  const sorted = [...filtered].sort((a, b) => {
+    let av = a[sortKey], bv = b[sortKey];
+    if (av === 'N/A') av = -1;
+    if (bv === 'N/A') bv = -1;
+    return sortAsc ? (av > bv ? 1 : -1) : (av < bv ? 1 : -1);
+  });
+  const start = (currentPage - 1) * pageSize;
+  const page = sorted.slice(start, start + pageSize);
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML = page.map(r => `
+    <tr>
+      <td style="color:var(--muted)">${r.Serial_No}</td>
+      <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis">${r['Patient Name']}</td>
+      <td>${sexSpan(r.Sex)}</td>
+      <td>${r.Age !== 'N/A' ? r.Age : '—'}</td>
+      <td><span style="color:var(--accent3)">${r.Primary_Disease_Category}</span></td>
+      <td>${r.Admission_Year > 0 ? r.Admission_Year : '—'}</td>
+      <td>${r.Admission_Month > 0 ? MONTHS[r.Admission_Month] : '—'}</td>
+      <td>${r.Length_of_Stay_Days !== 'N/A' ? r.Length_of_Stay_Days : '—'}</td>
+      <td>${outcomeBadge(r.Outcome_Standardized)}</td>
+    </tr>
+  `).join('');
+
+  const total = filtered.length;
+  const totalPages = Math.ceil(total / pageSize);
+  document.getElementById('pageInfo').textContent = `${start+1}–${Math.min(start+pageSize, total)} of ${total}`;
+  document.getElementById('prevBtn').disabled = currentPage <= 1;
+  document.getElementById('nextBtn').disabled = currentPage >= totalPages;
+}
+
+function changePage(dir) {
+  currentPage += dir;
+  renderTable();
+}
+
+function sortTable(key) {
+  if (sortKey === key) sortAsc = !sortAsc;
+  else { sortKey = key; sortAsc = true; }
+  renderTable();
+}
+
+// Init
+applyAll();
+</script>
+</body>
+</html>
